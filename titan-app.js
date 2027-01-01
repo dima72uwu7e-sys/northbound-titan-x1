@@ -13,6 +13,7 @@ const state = {
   frames: 0,
   lastControl: "none",
   lastRtt: 0,
+  lastFps: null,
 };
 
 function getUserId() {
@@ -268,7 +269,7 @@ async function stopSession(sessionId) {
   }
 }
 setInterval(() => {
-  if (state.account?.active_sessions.length) refreshAccount();
+  if (state.account?.active_sessions.length || state.account?.cooldown_until) refreshAccount();
 }, 15_000);
 
 const sessionModal = document.getElementById("sessionModal");
@@ -375,8 +376,8 @@ function setGamepadEnabled(enabled) {
 
 function updateQuality(rtt, fps) {
   let level = 2;
-  if (rtt > 160 || fps < 12) level = 0;
-  else if (rtt > 80 || fps < 18) level = 1;
+  if (rtt > 160 || (fps !== null && fps < 12)) level = 0;
+  else if (rtt > 80 || (fps !== null && fps < 18)) level = 1;
   const modes = [
     { label: "Low · 426×240", width: 426, height: 240 },
     { label: "Balanced · 640×360", width: 640, height: 360 },
@@ -391,18 +392,36 @@ function updateQuality(rtt, fps) {
 }
 
 async function openWebRtcDemo() {
-  if (!("RTCPeerConnection" in window) || !patternCanvas.captureStream) {
+  streamDialog.showModal();
+  setGamepadEnabled(false);
+  if (typeof window.RTCPeerConnection !== "function" || !patternCanvas.captureStream) {
     document.getElementById("controllerStatus").textContent =
       "Цей браузер не підтримує потрібні WebRTC/canvas API.";
+    document.getElementById("webrtcLatency").textContent = "Недоступно";
+    document.getElementById("streamFps").textContent = "Недоступно";
+    document.getElementById("streamQuality").textContent = "Недоступно";
     return;
   }
-  streamDialog.showModal();
   document.getElementById("controllerStatus").textContent = "Створення локальної WebRTC-пари...";
-  patternCanvas.width = 640;
-  patternCanvas.height = 360;
-  state.stream = patternCanvas.captureStream(24);
-  state.peerA = new RTCPeerConnection({ iceServers: [] });
-  state.peerB = new RTCPeerConnection({ iceServers: [] });
+  document.getElementById("webrtcLatency").textContent = "—";
+  document.getElementById("streamFps").textContent = "—";
+  document.getElementById("streamQuality").textContent = "Очікування";
+  state.lastRtt = 0;
+  state.lastFps = null;
+  try {
+    patternCanvas.width = 640;
+    patternCanvas.height = 360;
+    state.stream = patternCanvas.captureStream(24);
+    state.peerA = new RTCPeerConnection({ iceServers: [] });
+    state.peerB = new RTCPeerConnection({ iceServers: [] });
+  } catch (error) {
+    document.getElementById("controllerStatus").textContent = `Помилка WebRTC демо: ${error.message}`;
+    document.getElementById("webrtcLatency").textContent = "Недоступно";
+    document.getElementById("streamFps").textContent = "Недоступно";
+    document.getElementById("streamQuality").textContent = "Недоступно";
+    cleanupWebRtcTransport();
+    return;
+  }
   const pendingForA = [];
   const pendingForB = [];
   state.peerA.onicecandidate = (event) => {
@@ -441,8 +460,17 @@ async function openWebRtcDemo() {
       }
     };
   };
-  state.stream.getTracks().forEach((track) => state.peerA.addTrack(track, state.stream));
-  state.channel = state.peerA.createDataChannel("titan-controller");
+  try {
+    state.stream.getTracks().forEach((track) => state.peerA.addTrack(track, state.stream));
+    state.channel = state.peerA.createDataChannel("titan-controller");
+  } catch (error) {
+    document.getElementById("controllerStatus").textContent = `Помилка WebRTC демо: ${error.message}`;
+    document.getElementById("webrtcLatency").textContent = "Недоступно";
+    document.getElementById("streamFps").textContent = "Недоступно";
+    document.getElementById("streamQuality").textContent = "Недоступно";
+    cleanupWebRtcTransport();
+    return;
+  }
   state.channel.onopen = () => {
     setGamepadEnabled(true);
     document.getElementById("controllerStatus").textContent =
@@ -454,12 +482,17 @@ async function openWebRtcDemo() {
     }, 750);
   };
   state.channel.onmessage = (event) => {
-    const payload = JSON.parse(event.data);
+    let payload;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
     if (payload.kind === "pong") {
       state.lastRtt = performance.now() - payload.sentAt;
       document.getElementById("webrtcLatency").textContent =
         `${Math.round(state.lastRtt)} ms (loopback)`;
-      updateQuality(state.lastRtt, 24);
+      updateQuality(state.lastRtt, state.lastFps);
     }
   };
   state.peerA.onconnectionstatechange = () => {
@@ -516,7 +549,12 @@ async function openWebRtcDemo() {
       "SDP обміняно; очікування локального WebRTC-з'єднання...";
     state.frames = 0;
     state.fpsActive = true;
-    if (streamVideo.requestVideoFrameCallback) {
+    const canCountVideoFrames = typeof streamVideo.requestVideoFrameCallback === "function";
+    const canReadPlaybackQuality = typeof streamVideo.getVideoPlaybackQuality === "function";
+    let lastTotalFrames = canReadPlaybackQuality
+      ? streamVideo.getVideoPlaybackQuality().totalVideoFrames
+      : 0;
+    if (canCountVideoFrames) {
       const countFrames = () => {
         if (!state.fpsActive) return;
         state.frames += 1;
@@ -525,9 +563,19 @@ async function openWebRtcDemo() {
       streamVideo.requestVideoFrameCallback(countFrames);
     }
     state.frameTimer = setInterval(() => {
-      const fps = state.frames;
-      document.getElementById("streamFps").textContent = `${fps} FPS · прийнятий локальний потік`;
+      let fps = null;
+      if (canCountVideoFrames) {
+        fps = state.frames;
+      } else if (canReadPlaybackQuality) {
+        const totalFrames = streamVideo.getVideoPlaybackQuality().totalVideoFrames;
+        fps = Math.max(0, totalFrames - lastTotalFrames);
+        lastTotalFrames = totalFrames;
+      }
+      document.getElementById("streamFps").textContent = fps === null
+        ? "Недоступно · браузер не надає frame stats"
+        : `${fps} FPS · прийнятий локальний потік`;
       state.frames = 0;
+      state.lastFps = fps;
       updateQuality(state.lastRtt, fps);
     }, 1000);
   } catch (error) {
@@ -554,6 +602,7 @@ function cleanupWebRtcTransport() {
   state.peerB = null;
   state.stream = null;
   state.lastControl = "none";
+  state.lastFps = null;
   setGamepadEnabled(false);
 }
 function closeWebRtcDemo() {
@@ -590,12 +639,16 @@ function releaseStick() {
 stickZone.addEventListener("pointerup", releaseStick);
 stickZone.addEventListener("pointercancel", releaseStick);
 document.querySelectorAll(".pad-buttons button").forEach((button) => {
-  button.addEventListener("pointerdown", () => {
+  button.addEventListener("pointerdown", (event) => {
+    if (state.channel?.readyState !== "open") return;
+    button.setPointerCapture(event.pointerId);
     sendControl({ kind: "controller", control: `button:${button.dataset.control}:down` });
   });
-  button.addEventListener("pointerup", () => {
+  const releaseButton = () => {
     sendControl({ kind: "controller", control: `button:${button.dataset.control}:up` });
-  });
+  };
+  button.addEventListener("pointerup", releaseButton);
+  button.addEventListener("pointercancel", releaseButton);
 });
 window.addEventListener("keydown", (event) => {
   if (!streamDialog.open || event.repeat) return;

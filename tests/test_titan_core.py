@@ -174,6 +174,11 @@ class CoreHttpTests(unittest.TestCase):
         status, _ = self.request_json("/titan_core.py")
         self.assertEqual(status, 404)
 
+    def test_html_loads_titan_app_without_legacy_script(self):
+        html = (titan_core.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<script src="titan-app.js"></script>', html)
+        self.assertNotIn('<script src="app.js"></script>', html)
+
 
 if __name__ == "__main__":
     unittest.main()
