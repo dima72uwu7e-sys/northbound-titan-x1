@@ -793,6 +793,18 @@ button { cursor: pointer; }
 }
 .pad-buttons button:active { background: var(--lime); color: #11140b; }
 .controller-status { min-height: 16px; margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.stream-room-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.stream-room-controls input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #171920;
+  color: var(--text);
+}
+.stream-room-code { margin: 8px 0; color: var(--lime); overflow-wrap: anywhere; font-size: 12px; }
 
 @media (max-width: 1050px) {
   .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -862,3 +874,25 @@ button { cursor: pointer; }
   .session-row { grid-template-columns: 46px 1fr auto; }
   .session-status { display: none; }
 }
+
+.login-dialog {
+  width: min(390px, calc(100vw - 28px));
+  border: 1px solid rgba(185, 255, 61, .2);
+  border-radius: 14px;
+  background: #101116;
+  color: var(--text);
+}
+.login-dialog::backdrop { background: rgba(4, 5, 7, .82); backdrop-filter: blur(7px); }
+.login-dialog form { display: grid; gap: 14px; }
+.login-dialog h2 { margin: 0; }
+.login-dialog p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.login-dialog label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
+.login-dialog input {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #171920;
+  color: var(--text);
+}
+.login-dialog .login-error { color: #ff8282; }

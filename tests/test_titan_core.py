@@ -87,9 +87,11 @@ class CoreHttpTests(unittest.TestCase):
         titan_core.DATABASE = Path(self.tempdir.name) / "http.sqlite3"
         titan_core.initialize_db()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), titan_core.TitanHandler)
+        self.server.allow_guest_auth = True
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.base = f"http://127.0.0.1:{self.server.server_port}"
+        self.token = self.guest_token()
 
     def tearDown(self):
         self.server.shutdown()
@@ -98,13 +100,18 @@ class CoreHttpTests(unittest.TestCase):
         titan_core.DATABASE = self.old_database
         self.tempdir.cleanup()
 
-    def request_json(self, path, method="GET", body=None):
+    def request_json(self, path, method="GET", body=None, token=None, extra_headers=None):
         data = json.dumps(body).encode() if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        auth_token = self.token if token is None and hasattr(self, "token") else token
+        if auth_token:
+            headers["Authorization"] = f"Bearer {auth_token}"
+        headers.update(extra_headers or {})
         request = Request(
             self.base + path,
             data=data,
             method=method,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=3) as response:
@@ -112,12 +119,21 @@ class CoreHttpTests(unittest.TestCase):
         except HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def guest_token(self):
+        status, response = self.request_json(
+            "/api/auth/guest", "POST", {}, token="", extra_headers={}
+        )
+        self.assertEqual(status, 201)
+        return response["token"]
+
     def test_api_exposes_status_catalog_and_zero_cost_plan(self):
         status, core = self.request_json("/api/status")
         self.assertEqual(status, 200)
         self.assertFalse(core["game_execution"])
         self.assertFalse(core["remote_streaming"])
+        self.assertTrue(core["signaling_available"])
         self.assertEqual(core["plans"]["PREMIUM"]["price"], 0)
+        self.assertIn("cpu_cores", core["host_resources"])
 
         status, games = self.request_json("/api/games")
         self.assertEqual(status, 200)
@@ -127,7 +143,7 @@ class CoreHttpTests(unittest.TestCase):
         status, plan = self.request_json(
             "/api/plan",
             "POST",
-            {"user_id": "http-user", "plan": "PREMIUM"},
+            {"plan": "PREMIUM"},
         )
         self.assertEqual(status, 200)
         self.assertEqual(plan["billing"], "none")
@@ -137,38 +153,235 @@ class CoreHttpTests(unittest.TestCase):
         status, created = self.request_json(
             "/api/sessions",
             "POST",
-            {"user_id": "session-user", "game_id": "cyber-rider"},
+            {"game_id": "cyber-rider"},
         )
         self.assertEqual(status, 201)
         self.assertFalse(created["game_started"])
         self.assertFalse(created["stream_started"])
+        self.assertTrue(created["join_code"])
+        self.assertTrue(created["participant_token"])
 
-        status, active = self.request_json("/api/sessions?user_id=session-user")
+        status, active = self.request_json("/api/sessions")
         self.assertEqual(status, 200)
         self.assertEqual(active["sessions"][0]["id"], created["id"])
 
         status, stopped = self.request_json(
-            f"/api/sessions/{created['id']}?user_id=session-user",
+            f"/api/sessions/{created['id']}",
             "DELETE",
         )
         self.assertEqual(status, 200)
         self.assertEqual(stopped["status"], "stopped")
 
-    def test_invalid_identity_and_unknown_game_are_rejected(self):
+    def test_authentication_and_unknown_game_are_enforced(self):
         status, response = self.request_json(
-            "/api/sessions",
-            "POST",
-            {"user_id": "../bad", "game_id": "cyber-rider"},
+            "/api/account", token=""
         )
-        self.assertEqual(status, 400)
-        self.assertEqual(response["error"], "invalid_user_id")
+        self.assertEqual(status, 401)
+        self.assertEqual(response["error"], "authentication_required")
         status, response = self.request_json(
             "/api/sessions",
             "POST",
-            {"user_id": "valid-user", "game_id": "unlicensed-game"},
+            {"game_id": "unlicensed-game"},
         )
         self.assertEqual(status, 400)
         self.assertEqual(response["error"], "unknown_game")
+
+    def test_guest_auth_is_local_policy_and_tokens_use_httponly_cookie(self):
+        request = Request(self.base + "/", method="GET")
+        with urlopen(request, timeout=3) as response:
+            cookie = response.headers.get("Set-Cookie", "")
+            self.assertEqual(response.status, 200)
+        self.assertIn("TitanAuth=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        status, account = self.request_json(
+            "/api/account",
+            token="",
+            extra_headers={"Cookie": cookie.split(";", 1)[0]},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(account["user_id"].startswith("guest-"))
+        self.server.allow_guest_auth = False
+        status, response = self.request_json(
+            "/api/auth/guest", "POST", {}, token=""
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(response["error"], "guest_auth_disabled")
+
+    def test_operator_login_issues_authenticated_token(self):
+        with mock.patch.dict(
+            titan_core.os.environ,
+            {"TITAN_AUTH_USERS": json.dumps({"operator": "long-test-password-123"})},
+        ):
+            status, response = self.request_json(
+                "/api/auth/login",
+                "POST",
+                {"username": "operator", "password": "long-test-password-123"},
+                token="",
+            )
+        self.assertEqual(status, 200)
+        status, identity = self.request_json(
+            "/api/auth/me", token=response["token"]
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(identity["user_id"], "operator")
+
+    def test_account_identity_comes_from_bearer_not_request_parameter(self):
+        status, account = self.request_json("/api/account?user_id=attacker")
+        self.assertEqual(status, 200)
+        self.assertNotEqual(account["user_id"], "attacker")
+
+    def test_signaling_is_isolated_to_authenticated_room_participants(self):
+        status, created = self.request_json(
+            "/api/sessions", "POST", {"game_id": "cyber-rider"}
+        )
+        self.assertEqual(status, 201)
+        owner_token = created["participant_token"]
+        status, other_identity = self.request_json(
+            "/api/auth/guest", "POST", {}, token=""
+        )
+        self.assertEqual(status, 201)
+        viewer_auth = other_identity["token"]
+        status, joined = self.request_json(
+            "/api/stream/join",
+            "POST",
+            {"join_code": created["join_code"]},
+            token=viewer_auth,
+        )
+        self.assertEqual(status, 200)
+        viewer_token = joined["participant_token"]
+
+        status, _ = self.request_json(
+            f"/api/sessions/{created['id']}/signals",
+            "POST",
+            {
+                "participant_token": owner_token,
+                "type": "offer",
+                "payload": {"type": "offer", "sdp": "test-sdp"},
+            },
+        )
+        self.assertEqual(status, 201)
+        status, received = self.request_json(
+            f"/api/sessions/{created['id']}/signals?after=0",
+            token=viewer_auth,
+            extra_headers={"X-Participant-Token": viewer_token},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(received["signals"][0]["type"], "offer")
+        status, response = self.request_json(
+            f"/api/sessions/{created['id']}/signals?after=0",
+            token=viewer_auth,
+            extra_headers={"X-Participant-Token": owner_token},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(response["error"], "not_a_participant")
+
+        status, _ = self.request_json(
+            f"/api/sessions/{created['id']}/signals",
+            "POST",
+            {
+                "participant_token": viewer_token,
+                "type": "answer",
+                "payload": {"type": "answer", "sdp": "test-answer"},
+            },
+            token=viewer_auth,
+        )
+        self.assertEqual(status, 201)
+        status, owner_received = self.request_json(
+            f"/api/sessions/{created['id']}/signals?after=1",
+            extra_headers={"X-Participant-Token": owner_token},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(owner_received["signals"][0]["type"], "answer")
+        status, second_room = self.request_json(
+            "/api/sessions",
+            "POST",
+            {"game_id": "cyber-rider"},
+            token=viewer_auth,
+        )
+        self.assertEqual(status, 201)
+        status, response = self.request_json(
+            f"/api/sessions/{second_room['id']}/signals?after=0",
+            token=self.token,
+            extra_headers={
+                "X-Participant-Token": second_room["participant_token"]
+            },
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(response["error"], "not_a_participant")
+
+    def test_stream_configuration_has_no_implicit_public_servers(self):
+        with mock.patch.dict(
+            titan_core.os.environ,
+            {"TITAN_STUN_URLS": "", "TITAN_TURN_URLS": ""},
+        ):
+            status, config = self.request_json("/api/stream/config")
+        self.assertEqual(status, 200)
+        self.assertEqual(config["ice_servers"], [])
+        self.assertFalse(config["stun_configured"])
+        self.assertFalse(config["turn_configured"])
+
+    def test_stream_configuration_uses_only_operator_supplied_stun_turn(self):
+        with mock.patch.dict(
+            titan_core.os.environ,
+            {
+                "TITAN_STUN_URLS": "stun:stun.example:3478",
+                "TITAN_TURN_URLS": "turn:turn.example:3478?transport=udp",
+                "TITAN_TURN_USERNAME": "test-user",
+                "TITAN_TURN_CREDENTIAL": "test-credential",
+            },
+        ):
+            status, config = self.request_json("/api/stream/config")
+        self.assertEqual(status, 200)
+        self.assertTrue(config["stun_configured"])
+        self.assertTrue(config["turn_configured"])
+        self.assertEqual(config["ice_servers"][0]["urls"], ["stun:stun.example:3478"])
+        self.assertEqual(config["ice_servers"][1]["username"], "test-user")
+
+    def test_incomplete_turn_settings_are_reported_not_silently_ignored(self):
+        with mock.patch.dict(
+            titan_core.os.environ,
+            {
+                "TITAN_STUN_URLS": "",
+                "TITAN_TURN_URLS": "turn:turn.example:3478",
+                "TITAN_TURN_USERNAME": "",
+                "TITAN_TURN_CREDENTIAL": "",
+            },
+        ):
+            status, response = self.request_json("/api/stream/config")
+        self.assertEqual(status, 503)
+        self.assertEqual(response["error"], "incomplete_turn_config")
+
+    def test_node_heartbeat_requires_node_token_and_reports_real_empty_gpu_list(self):
+        self.server.node_token = "test-node-token"
+        report = {
+            "node_id": "test-node",
+            "hostname": "test-host",
+            "cpu_cores": 4,
+            "cpu_load_1m": None,
+            "ram_total_mb": 8192,
+            "ram_available_mb": 4096,
+            "gpus": [],
+        }
+        status, response = self.request_json(
+            "/api/nodes/heartbeat",
+            "POST",
+            report,
+            token="wrong-token",
+        )
+        self.assertEqual(status, 401)
+        self.assertEqual(response["error"], "invalid_node_token")
+        status, _ = self.request_json(
+            "/api/nodes/heartbeat",
+            "POST",
+            report,
+            token="test-node-token",
+        )
+        self.assertEqual(status, 200)
+        status, nodes = self.request_json("/api/nodes")
+        self.assertEqual(status, 200)
+        self.assertEqual(nodes["nodes"][0]["gpus"], [])
+        self.assertEqual(nodes["nodes"][0]["source"], "authenticated_node_report")
 
     def test_server_only_serves_public_web_files(self):
         status, _ = self.request_json("/titan_core.py")

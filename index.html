@@ -68,7 +68,7 @@
             <div class="hero-copy">
               <span class="eyebrow">X1 CLOUD ENGINE</span>
               <h1>Тестуй стрим.<br />Прямо в браузері.</h1>
-              <p>Локальний WebRTC-прототип і серверний облік сесій. Сторонні ігри та віддалений GPU поки не підключені.</p>
+                  <p>Локальний WebRTC-прототип і серверний облік сесій. Сторонні ігри та віддалений GPU поки не підключені.</p>
               <button class="primary-button" id="quickStart" type="button">Швидкий старт <span>→</span></button>
             </div>
             <div class="hero-art" aria-hidden="true">
@@ -177,6 +177,18 @@
         </div>
       </div>
       <p class="controller-status" id="controllerStatus">Віртуальний геймпад надсилає лише локальні тестові події.</p>
+    </dialog>
+
+    <dialog class="login-dialog" id="loginDialog" aria-labelledby="loginTitle">
+      <form id="loginForm" method="post" action="/login">
+        <span class="eyebrow">TITAN CLOUD CORE</span>
+        <h2 id="loginTitle">Вхід</h2>
+        <p>Гостьовий доступ тут вимкнений. Увійдіть обліковим записом, налаштованим оператором сервера.</p>
+        <label>Користувач<input name="username" autocomplete="username" required /></label>
+        <label>Пароль<input name="password" type="password" autocomplete="current-password" required /></label>
+        <p class="login-error" id="loginError" role="alert"></p>
+        <button class="primary-button" type="submit">Увійти</button>
+      </form>
     </dialog>
 
     <script src="titan-app.js"></script>
