@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+titan-core.sqlite3
+titan-core.sqlite3-shm
+titan-core.sqlite3-wal

@@ -32,12 +32,12 @@
         </nav>
 
         <div class="sidebar-footer">
-          <div class="status-line"><span class="status-dot"></span> Система онлайн</div>
+          <div class="status-line"><span class="status-dot"></span> Локальний прототип</div>
           <button class="profile" type="button" aria-label="Профіль користувача">
             <span class="avatar">D</span>
             <span class="profile-copy">
               <strong>Гість</strong>
-              <small>Free account</small>
+              <small>Без платежів</small>
             </span>
             <span>⋮</span>
           </button>
@@ -53,23 +53,29 @@
           </label>
           <div class="top-actions">
             <button class="icon-button" type="button" aria-label="Сповіщення">♢</button>
-            <div class="credits"><span>Баланс</span><strong>0 ₴</strong></div>
+            <button class="plan-toggle" id="planToggle" type="button" aria-label="Змінити демонстраційний тариф">
+              <span>Тариф · без оплат</span><strong id="planLabel">FREE</strong>
+            </button>
           </div>
         </header>
 
         <section class="content" id="libraryView">
+          <div class="core-banner" id="coreStatus" role="status">
+            <span class="status-dot"></span>
+            <span>Підключення до TITAN Cloud Core...</span>
+          </div>
           <div class="hero">
             <div class="hero-copy">
               <span class="eyebrow">X1 CLOUD ENGINE</span>
-              <h1>Грай потужно.<br />Без встановлення.</h1>
-              <p>Ігровий сервер у браузері з вибором відеокарти та налаштуваннями якості.</p>
+              <h1>Тестуй стрим.<br />Прямо в браузері.</h1>
+              <p>Локальний WebRTC-прототип і серверний облік сесій. Сторонні ігри та віддалений GPU поки не підключені.</p>
               <button class="primary-button" id="quickStart" type="button">Швидкий старт <span>→</span></button>
             </div>
             <div class="hero-art" aria-hidden="true">
               <div class="orb"></div>
               <div class="gpu-chip">
-                <div class="chip-brand">NVIDIA</div>
-                <div class="chip-name">RTX 4090</div>
+                <div class="chip-brand">TITAN CLOUD CORE</div>
+                <div class="chip-name">DEMO ONLY</div>
                 <div class="chip-lines"></div>
               </div>
             </div>
@@ -77,68 +83,23 @@
 
           <div class="section-heading">
             <div>
-              <span class="eyebrow">РЕКОМЕНДОВАНО</span>
-              <h2>Доступні ігри</h2>
+              <span class="eyebrow">CATALOG METADATA</span>
+                <h2>Каталог ігор</h2>
             </div>
             <div class="filters" role="tablist" aria-label="Фільтр ігор">
               <button class="filter active" type="button" data-category="all">Усі</button>
               <button class="filter" type="button" data-category="action">Екшен</button>
               <button class="filter" type="button" data-category="racing">Гонки</button>
-              <button class="filter" type="button" data-category="free">Free to play</button>
+              <button class="filter" type="button" data-category="mobile">Мобільні</button>
             </div>
           </div>
 
-          <div class="game-grid" id="gameGrid">
-            <article class="game-card" data-category="action" data-name="Cyber Rider">
-              <div class="game-cover cover-one">
-                <span class="game-rating">4.8 ★</span>
-              </div>
-              <div class="game-info">
-                <div>
-                  <h3>Cyber Rider</h3>
-                  <p>Екшен · Демо</p>
-                </div>
-                <button class="launch-game" type="button" data-game="Cyber Rider" aria-label="Запустити Cyber Rider">▶</button>
-              </div>
-            </article>
-            <article class="game-card" data-category="racing" data-name="Neon Velocity">
-              <div class="game-cover cover-two">
-                <span class="game-rating">4.6 ★</span>
-              </div>
-              <div class="game-info">
-                <div>
-                  <h3>Neon Velocity</h3>
-                  <p>Гонки · Демо</p>
-                </div>
-                <button class="launch-game" type="button" data-game="Neon Velocity" aria-label="Запустити Neon Velocity">▶</button>
-              </div>
-            </article>
-            <article class="game-card" data-category="free action" data-name="Arena Zero">
-              <div class="game-cover cover-three">
-                <span class="game-rating">4.9 ★</span>
-                <span class="free-tag">FREE</span>
-              </div>
-              <div class="game-info">
-                <div>
-                  <h3>Arena Zero</h3>
-                  <p>Аркада · Безкоштовно</p>
-                </div>
-                <button class="launch-game" type="button" data-game="Arena Zero" aria-label="Запустити Arena Zero">▶</button>
-              </div>
-            </article>
-            <article class="game-card" data-category="free" data-name="Sky Frontier">
-              <div class="game-cover cover-four">
-                <span class="game-rating">4.7 ★</span>
-                <span class="free-tag">FREE</span>
-              </div>
-              <div class="game-info">
-                <div>
-                  <h3>Sky Frontier</h3>
-                  <p>Пригоди · Free to play</p>
-                </div>
-                <button class="launch-game" type="button" data-game="Sky Frontier" aria-label="Запустити Sky Frontier">▶</button>
-              </div>
-            </article>
+          <p class="catalog-note">Тут лише метадані. Каталог не містить ігрових файлів; для запуску потрібні права та авторизований хмарний провайдер.</p>
+          <div class="game-grid catalog-grid" id="gameGrid" aria-live="polite"></div>
+          <div class="capabilities">
+            <div><span class="capability-icon">▤</span><span><strong>GPU хоста</strong><small id="gpuStatus">Перевіряється сервером</small></span></div>
+            <div><span class="capability-icon">◷</span><span><strong>Доступ / відновлення</strong><small id="quotaStatus">9 годин / 3 години · прототип</small></span></div>
+            <div><span class="capability-icon">⌁</span><span><strong>Затримка API</strong><small id="latencyStatus">Вимірювання...</small></span></div>
           </div>
         </section>
 
@@ -146,44 +107,12 @@
           <div class="hardware-heading">
             <div>
               <span class="eyebrow">SERVER HARDWARE</span>
-              <h2>Оберіть відеокарту</h2>
+              <h2>GPU ресурси хоста</h2>
             </div>
-            <div class="region">
-              <span class="status-dot"></span>
-              <span>Європа · 24 ms</span>
-            </div>
+            <div class="region" id="hostRegion">Тільки фактичні ресурси хоста</div>
           </div>
-          <div class="gpu-grid" id="gpuGrid">
-            <button class="gpu-card selected" type="button" data-gpu="RTX 4090" data-price="Free" data-vram="24 GB">
-              <span class="gpu-badge">PRO</span>
-              <div class="gpu-visual visual-4090"><span>4090</span></div>
-              <div class="gpu-details">
-                <h3>GeForce RTX 4090</h3>
-                <p>24 GB GDDR6X · 4K Ultra</p>
-                <div class="gpu-meter"><span style="width: 92%"></span></div>
-                <div class="gpu-footer"><strong>Free</strong><span>Найкраща якість</span></div>
-              </div>
-            </button>
-            <button class="gpu-card" type="button" data-gpu="RTX 4080" data-price="Free" data-vram="16 GB">
-              <span class="gpu-badge">PLUS</span>
-              <div class="gpu-visual visual-4080"><span>4080</span></div>
-              <div class="gpu-details">
-                <h3>GeForce RTX 4080</h3>
-                <p>16 GB GDDR6X · 2K Ultra</p>
-                <div class="gpu-meter"><span style="width: 78%"></span></div>
-                <div class="gpu-footer"><strong>Free</strong><span>Збалансовано</span></div>
-              </div>
-            </button>
-            <button class="gpu-card" type="button" data-gpu="RTX 3060" data-price="Free" data-vram="12 GB">
-              <div class="gpu-visual visual-3060"><span>3060</span></div>
-              <div class="gpu-details">
-                <h3>GeForce RTX 3060</h3>
-                <p>12 GB GDDR6 · 1080p High</p>
-                <div class="gpu-meter"><span style="width: 64%"></span></div>
-                <div class="gpu-footer"><strong>Free</strong><span>Для браузера</span></div>
-              </div>
-            </button>
-          </div>
+          <p class="hardware-note">GPU не орендуються і не емулюються. Тут відображаються лише пристрої, які локальний хост підтвердив через <code>nvidia-smi</code>.</p>
+          <div class="gpu-grid" id="gpuGrid"></div>
         </section>
 
         <section class="content view-hidden" id="sessionsView">
@@ -195,30 +124,61 @@
           </div>
           <div class="empty-state" id="emptyState">
             <div class="empty-icon">◉</div>
-            <h3>Немає активних сесій</h3>
-            <p>Оберіть гру та запустіть сервер у хмарі.</p>
+            <h3>Немає активних записів</h3>
+            <p>Створення тестового запису не запускає гру або віддалений сервер.</p>
             <button class="primary-button" type="button" id="emptyStart">До бібліотеки</button>
           </div>
           <div class="session-list" id="sessionList"></div>
+          <div class="session-actions">
+            <button class="primary-button" id="createSession" type="button">Створити тестовий запис</button>
+            <button class="secondary-button" id="openStream" type="button">Відкрити WebRTC-демо</button>
+          </div>
         </section>
       </main>
     </div>
 
-    <div class="modal-backdrop" id="launchModal" aria-hidden="true">
+    <div class="modal-backdrop" id="sessionModal" aria-hidden="true">
       <div class="launch-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <button class="modal-close" id="modalClose" type="button" aria-label="Закрити">×</button>
-        <span class="eyebrow">НОВИЙ СЕАНС</span>
-        <h2 id="modalTitle">Підготовка сервера</h2>
+        <span class="eyebrow">ЛОКАЛЬНИЙ ПРОТОТИП</span>
+        <h2 id="modalTitle">Тестова сесія</h2>
+        <p class="modal-explainer">Це лише серверний запис для перевірки обліку 9/3 годин. Гра, GPU-інстанс та віддалений відеопотік не запускаються.</p>
         <div class="launch-summary">
-          <div><span>Гра</span><strong id="modalGame">Cyber Rider</strong></div>
-          <div><span>GPU</span><strong id="modalGpu">RTX 4090</strong></div>
+          <div><span>Режим</span><strong>Без гри / оплати</strong></div>
+          <div><span>GPU хоста</span><strong id="modalGpu">Перевірка...</strong></div>
         </div>
-        <div class="progress-track"><span id="progressBar"></span></div>
-        <p class="progress-label" id="progressLabel">Перевірка доступності GPU...</p>
-        <button class="primary-button modal-action" id="launchAction" type="button" disabled>Запуск...</button>
+        <p class="progress-label" id="modalMessage">Створити тестову сесію?</p>
+        <button class="primary-button modal-action" id="launchAction" type="button">Створити запис</button>
       </div>
     </div>
 
-    <script src="app.js"></script>
+    <dialog class="stream-dialog" id="streamDialog" aria-labelledby="streamTitle">
+      <div class="stream-header">
+        <div><span class="eyebrow">LOCAL WEBRTC LOOPBACK</span><h2 id="streamTitle">Патерн тестового відео</h2></div>
+        <button class="modal-close" id="streamClose" type="button" aria-label="Закрити">×</button>
+      </div>
+      <p class="stream-disclaimer">Демонстраційний canvas через локальний RTCPeerConnection — без гри, GPU-рендерингу чи віддаленого сервера.</p>
+      <div class="video-wrap">
+        <video id="streamVideo" autoplay playsinline muted></video>
+        <canvas id="patternCanvas" width="640" height="360" aria-hidden="true"></canvas>
+      </div>
+      <div class="stream-metrics">
+        <span>WebRTC RTT <strong id="webrtcLatency">—</strong></span>
+        <span>FPS <strong id="streamFps">—</strong></span>
+        <span>Якість <strong id="streamQuality">Balanced</strong></span>
+      </div>
+      <div class="gamepad" id="gamepad">
+        <div class="stick-zone is-disabled" id="stickZone" aria-label="Віртуальний джойстик" aria-disabled="true"><span class="stick" id="stick"></span><small>РУХ</small></div>
+        <div class="pad-buttons">
+          <button type="button" data-control="x" disabled>X</button>
+          <button type="button" data-control="y" disabled>Y</button>
+          <button type="button" data-control="a" disabled>A</button>
+          <button type="button" data-control="b" disabled>B</button>
+        </div>
+      </div>
+      <p class="controller-status" id="controllerStatus">Віртуальний геймпад надсилає лише локальні тестові події.</p>
+    </dialog>
+
+    <script src="titan-app.js"></script>
   </body>
 </html>
