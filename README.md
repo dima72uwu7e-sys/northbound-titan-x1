@@ -1,2 +1,75 @@
-# northbound-titan-x1
-TITAN X1 — Cloud Gaming, Virtual GPU, RayCore and SuperResolution Research Platform
+# TITAN X1 — Cloud Core prototype
+
+Локальний прототип інтерфейсу керування хмарними ігровими сесіями. Самостійний, без залежностей і платних API.
+
+## Запуск
+
+```sh
+python3 titan_core.py
+```
+
+Відкрийте <http://127.0.0.1:8000>. За замовчуванням сервер прив'язаний лише до loopback. SQLite-файл створюється поруч із сервером і потрапляє під `.gitignore`.
+
+Для локального перегляду в одному браузері або на одному комп'ютері використовуйте loopback.
+Нелокальний bind блокується без TLS сертифіката та ключа і налаштованих облікових записів:
+
+```sh
+TITAN_AUTH_USERS='{"operator":"strong-password-at-least-12"}' \
+python3 titan_core.py --host 0.0.0.0 --port 8443 \
+  --tls-certfile ./cert.pem --tls-keyfile ./key.pem
+```
+
+Не запускайте сервер на комп'ютері користувача як вузол без окремого дозволу.
+Не публікуйте server на публічну мережу без HTTPS та налаштованої автентифікації.
+
+## Реально працює у прототипі
+
+- Python HTTP API для каталогу, перевірки статусу хоста, тарифного прапорця та тестових записів сесій.
+- Серверний облік сумарних 9 годин доступу та 3 годин відновлення. Час витрачається лише поки тестовий запис активний; для швидких тестів інтервали можна перевизначити змінними `TITAN_ACCESS_SECONDS` та `TITAN_REST_SECONDS`.
+- SQLite для збереження демо-обліку.
+- Виявлення NVIDIA GPU/телеметрії через `nvidia-smi` та резервне виявлення фізичних PCI display devices з Linux sysfs. Для PCI-пристрою без доступної телеметрії UI показує лише PCI ID, а не вигадані модель, VRAM чи utilization.
+- WebRTC loopback відео з локального тестового canvas, локальний RTT/FPS, адаптація розміру тестового кадру за RTT/FPS та touch/keyboard геймпад, події якого передаються по локальному data channel.
+- Адаптивна верстка для вузьких екранів.
+- Bearer/cookie автентифікація та ізоляція сесій/signaling за окремими токенами учасників.
+- Cookie автентифікація має `HttpOnly`, `SameSite=Strict` та, для TLS-серверу, `Secure`.
+- Нелокальний HTTP-запуск блокується до конфігурації TLS і облікових записів.
+- STUN/TURN є операторськими налаштуваннями через `TITAN_STUN_URLS`, `TITAN_TURN_URLS`,
+  `TITAN_TURN_USERNAME` та `TITAN_TURN_CREDENTIAL`; публічні сервери не вбудовані.
+- `titan_node.py` лише за явним запуском передає фактично виявлені CPU/RAM/GPU дані
+  в Cloud Core через окремий bearer-токен вузла.
+
+## Демо або ще не підключено
+
+- FREE/PREMIUM — безкоштовні демонстраційні значення. Немає платежів, платних переваг або реального білінгу.
+- Каталог містить лише метадані. AAA-назви й PUBG MOBILE позначені як недоступні; ігрові файли, APK, обхід DRM і запуск сторонніх ігор відсутні.
+- WebRTC не з'єднується з віддаленою машиною: відео є тестовим canvas, а затримка вимірюється на локальному loopback.
+- Якщо браузер або середовище не надає ICE-кандидатів, WebRTC-демо завершується з явним статусом недоступності; FPS/якість не видаються за виміряні.
+- FPS і адаптивна якість характеризують лише цей локальний тестовий потік.
+- GPU-запис — інформація про хост, не доступний для вибору ресурс орендованого сервера. VRAM/utilization зараз доступні лише через NVIDIA `nvidia-smi`; інші PCI GPU можуть бути лише виявлені як пристрій без телеметрії.
+- Повноцінний remote streaming, TURN/STUN NAT-тестування та browser-to-browser integration залежать від мережі, TLS/STUN/TURN та окремих клієнтів.
+- Публічних STUN/TURN-серверів немає: системі не надано їх параметри.
+- Фронтендова інтеграція signaling ще не завершена, якщо це явно позначено поточним статусом.
+- `app.js` збережений у контрольному commit-і попереднього макета, але поточна сторінка його не завантажує; активна реалізація — `titan-app.js`.
+
+## API
+
+- `GET /api/status` — режими, відомі серверу GPU, нульові ціни й обмеження.
+- `GET /api/games` — каталог із явним `launchable: false`.
+- `POST /api/auth/guest` — лише локальний guest token; вимикається поза loopback.
+- `POST /api/auth/login` — операторський login з `TITAN_AUTH_USERS`.
+- `GET /api/account` — тариф, ліміт, залишок, відпочинок і активні записи поточного bearer/cookie користувача.
+- `POST /api/plan` — перемикає FREE/PREMIUM demo flag; платежів немає.
+- `GET /api/sessions`, `POST /api/sessions`, `DELETE /api/sessions/{id}` — CRUD тестових записів поточного користувача.
+- `POST /api/stream/join` — приєднання до активної кімнати лише за join code.
+- `POST /api/sessions/{id}/signals`, `GET /api/sessions/{id}/signals?after=...` — offer/answer/ICE signaling із перевіркою участі.
+- `GET /api/stream/config` — повертає лише операторськи налаштовані STUN/TURN.
+- `POST /api/nodes/heartbeat` — opt-in фактичний самозвіт вузла з bearer-токеном.
+- `GET /api/nodes` — список heartbeat-вузлів і статус останнього зв'язку.
+
+## Перевірки
+
+```sh
+python3 -m unittest discover -s tests -v
+node --check titan-app.js
+python3 -m py_compile titan_core.py
+```
